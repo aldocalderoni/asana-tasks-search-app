@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Asana Task Search</title>
+    <style>
+        :root {
+            --bg: #f4f5f7;
+            --panel: #ffffff;
+            --step-bg: #f7f8fa;
+            --text: #20232a;
+            --muted: #8a8f98;
+            --border: #e2e4e9;
+            --input-bg: #ffffff;
+            --accent: #f05b56;
+            --accent-hover: #e04a45;
+            --accent-soft: #fdeeed;
+            --info-bg: #e7f3ff;
+            --info-text: #0b6bcb;
+            --error-bg: #ffeaea;
+            --error-text: #b00020;
+            --match-bg: #fff3cd;
+            --th-bg: #f2f3f5;
+            --row-hover: #fcf7f6;
+            --shadow: 0 4px 18px rgba(0,0,0,0.08);
+            --radius: 10px;
+        }
+        [data-theme="dark"] {
+            --bg: #15171c;
+            --panel: #1e2128;
+            --step-bg: #23262e;
+            --text: #e7e9ee;
+            --muted: #9aa0ab;
+            --border: #343844;
+            --input-bg: #181b21;
+            --accent: #f05b56;
+            --accent-hover: #ff6e69;
+            --accent-soft: #3a2422;
+            --info-bg: #16314a;
+            --info-text: #8fc3ff;
+            --error-bg: #4a1f23;
+            --error-text: #ff9aa2;
+            --match-bg: #4a3f1c;
+            --th-bg: #262a33;
+            --row-hover: #262129;
+            --shadow: 0 4px 22px rgba(0,0,0,0.45);
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+            margin: 0; padding: 40px 20px; background: var(--bg); color: var(--text);
+            transition: background .25s ease, color .25s ease;
+        }
+        .container {
+            max-width: 1000px; margin: auto; background: var(--panel);
+            padding: 26px 28px; border-radius: 16px; box-shadow: var(--shadow);
+            transition: background .25s ease;
+        }
+        h1 { color: var(--accent); margin: 0; font-size: 1.7em; }
+        h3 { margin: 0 0 12px; }
+        .form-group { margin-bottom: 14px; }
+        label { display: block; margin-bottom: 6px; font-weight: 600; font-size: .92em; }
+
+        input, select {
+            width: 100%; height: 44px; padding: 0 12px;
+            border: 1px solid var(--border); border-radius: 8px;
+            background: var(--input-bg); color: var(--text); font-size: 1em;
+            transition: border-color .15s ease, box-shadow .15s ease;
+        }
+        select { cursor: pointer; }
+        input:focus, select:focus {
+            outline: none; border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-soft);
+        }
+        input::placeholder { color: var(--muted); }
+
+        button {
+            height: 44px; padding: 0 18px; font-size: .95em; font-weight: 600;
+            background: var(--accent); color: #fff; border: none; border-radius: 8px;
+            cursor: pointer; white-space: nowrap;
+            transition: background .15s ease, transform .05s ease, box-shadow .15s ease;
+        }
+        button:hover { background: var(--accent-hover); box-shadow: 0 3px 10px var(--accent-soft); }
+        button:active { transform: translateY(1px); }
+        button.secondary {
+            background: transparent; color: var(--muted);
+            border: 1px solid var(--border); box-shadow: none;
+        }
+        button.secondary:hover { background: var(--step-bg); color: var(--text); }
+
+        .row { display: flex; gap: 12px; align-items: flex-end; }
+        .row .form-group { flex: 1; margin-bottom: 0; }
+
+        .step { background: var(--step-bg); padding: 20px; margin-bottom: 20px; border-radius: var(--radius); }
+        .info { background: var(--info-bg); color: var(--info-text); padding: 11px 14px; border-radius: 8px; margin: 12px 0; }
+        .error { background: var(--error-bg); color: var(--error-text); padding: 11px 14px; border-radius: 8px; margin: 12px 0; }
+        .loading { color: var(--muted); font-style: italic; }
+        .muted { color: var(--muted); font-size: .85em; margin-top: 6px; }
+        a { color: var(--accent); }
+
+        table { border-collapse: collapse; width: 100%; margin-top: 14px; font-size: .9em; }
+        th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+        th { background: var(--th-bg); position: sticky; top: 0; }
+        tr:hover td { background: var(--row-hover); }
+        .matched { background: var(--match-bg); }
+
+        .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+        .topbar-actions { display: flex; gap: 8px; align-items: center; }
+        .icon-btn {
+            height: 40px; width: 40px; padding: 0; font-size: 1.15em; line-height: 1;
+            background: transparent; border: 1px solid var(--border); color: var(--text);
+        }
+        .icon-btn:hover { background: var(--step-bg); box-shadow: none; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="topbar">
+        <h1>🔍 Asana Task Search</h1>
+        <div class="topbar-actions">
+            <button id="themeToggle" class="icon-btn" title="Toggle dark mode">🌙</button>
+            <button id="changeTokenBtn" class="secondary" style="display:none;">Change token</button>
+        </div>
+    </div>
+
+    <div id="globalMsg"></div>
+
+    <!-- First-time setup: choose password + paste token -->
+    <div id="setupStep" class="step" style="display:none;">
+        <h3>Welcome — one-time setup</h3>
+        <p class="muted">Your token is encrypted with a password you choose. The password is never stored, so keep it somewhere safe.</p>
+        <div class="form-group">
+            <label>Asana Personal Access Token</label>
+            <input type="password" id="setupToken" placeholder="2/1234567890/abcdef...">
+            <div class="muted">Get it from <a href="https://app.asana.com/0/my-apps" target="_blank">Asana → My Settings → Apps → Manage Developer Apps</a>.</div>
+        </div>
+        <div class="form-group">
+            <label>Choose a password (to protect the token on this computer)</label>
+            <input type="password" id="setupPassword" placeholder="At least 4 characters">
+        </div>
+        <button id="setupBtn">Save &amp; continue</button>
+    </div>
+
+    <!-- Returning user: unlock with password -->
+    <div id="unlockStep" class="step" style="display:none;">
+        <h3>Unlock</h3>
+        <div class="form-group">
+            <label>Enter your password</label>
+            <input type="password" id="unlockPassword" placeholder="Your password" autofocus>
+        </div>
+        <button id="unlockBtn">Unlock</button>
+        <button id="forgotBtn" class="secondary">Forgot password / start over</button>
+    </div>
+
+    <!-- Search -->
+    <div id="searchStep" class="step" style="display:none;">
+        <h3>Search a project</h3>
+        <div class="row">
+            <div class="form-group">
+                <label>Asana project URL or ID</label>
+                <input type="text" id="projectGid" placeholder="Paste the project URL or ID here">
+            </div>
+            <button id="fetchFieldsBtn">Load columns</button>
+        </div>
+        <div class="muted">Tip: just copy the project's web address and paste it — the app finds the ID for you.</div>
+        <div id="fetchStatus"></div>
+
+        <div id="searchControls" style="display:none; margin-top:16px;">
+            <div class="row">
+                <div class="form-group">
+                    <label>Column to search</label>
+                    <select id="fieldsDropdown"></select>
+                </div>
+                <div class="form-group">
+                    <label>Match</label>
+                    <select id="matchMode">
+                        <option value="contains">Contains</option>
+                        <option value="exact">Exact match</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Value to find</label>
+                <input type="text" id="searchValue" placeholder="Type what you're looking for...">
+            </div>
+            <button id="searchBtn">Search</button>
+        </div>
+    </div>
+
+    <div id="results"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let currentFields = [];
+
+/* ---------- Dark mode ---------- */
+function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    $("themeToggle").textContent = theme === "dark" ? "☀️" : "🌙";
+}
+applyTheme(localStorage.getItem("theme") || "light");
+$("themeToggle").addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    localStorage.setItem("theme", next);
+    applyTheme(next);
+});
+
+/* ---------- Extract a project ID from a pasted URL ---------- */
+function extractProjectId(input) {
+    const s = (input || "").trim();
+    if (/^\d+$/.test(s)) return s;                       // already just an ID
+    let m = s.match(/\/project\/(\d+)/);                 // new URLs: /project/<id>/
+    if (m) return m[1];
+    m = s.match(/\/0\/(\d+)/);                            // older URLs: /0/<id>/
+    if (m) return m[1];
+    m = s.match(/(\d{8,})/);                              // fallback: first long number
+    return m ? m[1] : s;
+}
+
+function showError(el, msg) { el.innerHTML = `<div class="error">⚠️ ${escapeHtml(msg)}</div>`; }
+
+async function postJSON(url, body) {
+    const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {})
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    return { ok: res.ok, data };
+}
+
+async function refreshState() {
+    const res = await fetch("/api/status");
+    const s = await res.json();
+    $("setupStep").style.display = (!s.has_token) ? "block" : "none";
+    $("unlockStep").style.display = (s.has_token && !s.unlocked) ? "block" : "none";
+    $("searchStep").style.display = (s.unlocked) ? "block" : "none";
+    $("changeTokenBtn").style.display = (s.has_token) ? "inline-block" : "none";
+    if (s.unlocked) $("projectGid").focus();
+}
+
+$("setupBtn").addEventListener("click", async () => {
+    const token = $("setupToken").value.trim();
+    const password = $("setupPassword").value;
+    const { ok, data } = await postJSON("/api/setup", { token, password });
+    if (ok) { $("globalMsg").innerHTML = ""; refreshState(); }
+    else showError($("globalMsg"), data.error || "Could not save.");
+});
+
+$("unlockBtn").addEventListener("click", unlock);
+$("unlockPassword").addEventListener("keydown", (e) => { if (e.key === "Enter") unlock(); });
+async function unlock() {
+    const password = $("unlockPassword").value;
+    const { ok, data } = await postJSON("/api/unlock", { password });
+    if (ok) { $("globalMsg").innerHTML = ""; refreshState(); }
+    else showError($("globalMsg"), data.error || "Could not unlock.");
+}
+
+$("forgotBtn").addEventListener("click", startOver);
+$("changeTokenBtn").addEventListener("click", startOver);
+async function startOver() {
+    if (!confirm("This removes the saved token from this computer. You'll re-enter your Asana token. Continue?")) return;
+    await postJSON("/api/reset", {});
+    $("globalMsg").innerHTML = "";
+    $("results").innerHTML = "";
+    $("searchControls").style.display = "none";
+    refreshState();
+}
+
+$("fetchFieldsBtn").addEventListener("click", async () => {
+    const project_gid = extractProjectId($("projectGid").value);
+    if (!project_gid) { showError($("fetchStatus"), "Please paste a project URL or ID."); return; }
+    $("projectGid").value = project_gid;   // show the user what we extracted
+    $("fetchStatus").innerHTML = '<div class="loading">⏳ Loading tasks and columns…</div>';
+    const { ok, data } = await postJSON("/api/fetch_fields", { project_gid });
+    if (!ok) {
+        if (data.error && data.error.includes("Locked")) return refreshState();
+        showError($("fetchStatus"), data.error || "Failed to load.");
+        $("searchControls").style.display = "none";
+        return;
+    }
+    currentFields = data.fields;
+    const dd = $("fieldsDropdown");
+    dd.innerHTML = "";
+    data.fields.forEach(f => {
+        const o = document.createElement("option");
+        o.value = f; o.textContent = f; dd.appendChild(o);
+    });
+    $("fetchStatus").innerHTML = `<div class="info">✅ Loaded ${data.task_count} task(s) and ${data.fields.length} columns.</div>`;
+    $("searchControls").style.display = "block";
+});
+
+$("searchBtn").addEventListener("click", doSearch);
+$("searchValue").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+async function doSearch() {
+    const project_gid = extractProjectId($("projectGid").value);
+    const field_name = $("fieldsDropdown").value;
+    const search_value = $("searchValue").value.trim();
+    const mode = $("matchMode").value;
+    if (!project_gid || !field_name || !search_value) { alert("Please fill in all search fields."); return; }
+    $("results").innerHTML = '<div class="loading">⏳ Searching…</div>';
+    const { ok, data } = await postJSON("/api/search", { project_gid, field_name, search_value, mode });
+    if (!ok) {
+        if (data.error && data.error.includes("Locked")) return refreshState();
+        showError($("results"), data.error || "Search failed.");
+        return;
+    }
+    renderResults(data, field_name);
+}
+
+function renderResults(data, field_name) {
+    if (!data.results.length) {
+        $("results").innerHTML = `<div class="info">No matching tasks (searched ${data.total_tasks}).</div>`;
+        return;
+    }
+    const base = ["Name", "Section / Column", "Assignee", "Due date", "Completed"];
+    const cols = [field_name, ...base.filter(c => c !== field_name)];
+    let html = `<div class="info">✅ ${data.results.length} match(es) out of ${data.total_tasks} tasks.</div>`;
+    html += "<table><thead><tr>";
+    cols.forEach(c => html += `<th>${escapeHtml(c)}</th>`);
+    html += "<th>Open</th></tr></thead><tbody>";
+    data.results.forEach(r => {
+        html += "<tr>";
+        cols.forEach(c => {
+            const cls = (c === field_name) ? ' class="matched"' : "";
+            html += `<td${cls}>${escapeHtml(r.fields[c] || "")}</td>`;
+        });
+        html += r.url ? `<td><a href="${r.url}" target="_blank">↗</a></td>` : "<td></td>";
+        html += "</tr>";
+    });
+    html += "</tbody></table>";
+    $("results").innerHTML = html;
+}
+
+function escapeHtml(str) {
+    return String(str == null ? "" : str).replace(/[&<>"]/g, m => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]
+    ));
+}
+
+refreshState();
+</script>
+</body>
+</html>
